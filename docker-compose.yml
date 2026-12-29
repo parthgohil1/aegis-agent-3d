@@ -1,0 +1,8 @@
+services:
+  aegis-agent-3d:
+    build: .
+    ports:
+      - "8003:8003"
+    environment:
+      - PYTHONUNBUFFERED=1
+    restart: unless-stopped
