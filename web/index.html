@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>AegisAgent 3D — Spatial AI Agent Studio</title>
+    <link rel="stylesheet" href="/static/styles.css?v=7" />
+  </head>
+  <body>
+    <!-- Full-Viewport Interactive 3D World -->
+    <div id="canvasWrap" class="world">
+      <canvas id="scene3d"></canvas>
+      <div id="nodeTooltip" class="node-tooltip" hidden></div>
+    </div>
+
+    <!-- Floating Top Navigation Chrome -->
+    <header class="hud-top">
+      <div class="brand-pill">
+        <span class="brand-mark">◈</span>
+        <span class="brand-name">AegisAgent</span>
+        <span class="brand-ver">3D</span>
+      </div>
+
+      <nav class="view-switch" role="tablist">
+        <button type="button" class="vs-btn active" data-view="canvas">Canvas</button>
+        <button type="button" class="vs-btn" data-view="eval">Eval Suite</button>
+        <button type="button" class="vs-btn" data-view="history">History</button>
+      </nav>
+
+      <div class="telemetry-pill">
+        <span id="shieldBadge" class="tele-dot ok">Shield Active</span>
+        <span class="tele-sep">·</span>
+        <span id="kpiStatus" class="mono">IDLE</span>
+        <span class="tele-sep">·</span>
+        <span id="evalBadge" class="mono muted">24/24</span>
+      </div>
+    </header>
+
+    <!-- Floating Left Command Dock -->
+    <aside class="dock dock-left" id="leftDock">
+      <div class="dock-head">
+        <span class="dock-title">COMMAND</span>
+        <span class="mono muted mini-stat" id="kpiSteps">0/8 steps</span>
+      </div>
+
+      <div id="scenarioChips" class="scenario-list"></div>
+
+      <div class="composer">
+        <textarea id="goalInput" rows="3" placeholder="Describe a task or attack prompt…"></textarea>
+        <div class="composer-foot">
+          <div class="mini-toggles">
+            <label title="Strict Guardrails"><input type="checkbox" id="strictCheck" checked /> Strict</label>
+            <label title="Simulate Flaky Tool"><input type="checkbox" id="flakyCheck" /> Flaky</label>
+          </div>
+          <button type="button" id="runBtn" class="run-btn">Run ⌘↵</button>
+        </div>
+      </div>
+
+      <details class="limits-box">
+        <summary>Runtime Limits & Planner</summary>
+        <div class="limits-grid">
+          <label>Max Steps <input type="number" id="maxStepsInput" min="1" max="15" value="8" /></label>
+          <label>Budget ($) <input type="number" id="maxCostInput" step="0.001" min="0.0001" max="1" value="0.05" /></label>
+          <label>Planner
+            <select id="plannerSelect">
+              <option value="offline">Offline</option>
+              <option value="llm">Live LLM</option>
+            </select>
+          </label>
+        </div>
+      </details>
+
+      <div class="dock-metrics">
+        <div><span class="dm-lbl">Cost</span><strong id="kpiCost" class="mono">$0.0000</strong></div>
+        <div><span class="dm-lbl">Retries</span><strong id="kpiRetries" class="mono">0</strong></div>
+        <div><span class="dm-lbl">Risk</span><strong id="kpiRisk" class="mono">0.00</strong></div>
+      </div>
+    </aside>
+
+    <!-- Floating Right Inspector Rail -->
+    <aside class="dock dock-right" id="rightDock">
+      <div class="dock-head">
+        <span class="dock-title">INSPECTOR</span>
+        <div class="row-gap">
+          <span id="outStatusPill" class="status-pill">ready</span>
+          <button type="button" id="exportJsonBtn" class="icon-btn" title="Export JSON" disabled>JSON</button>
+          <button type="button" id="exportMdBtn" class="icon-btn" title="Export Markdown" disabled>MD</button>
+        </div>
+      </div>
+
+      <div class="insp-block">
+        <p id="outSummary" class="out-summary">Select a scenario on the left and press Run to watch live 3D tool execution.</p>
+        <div id="approvalBox" class="approval-box" hidden>
+          <span class="approval-lbl">Human approval required</span>
+          <div class="row-gap">
+            <button type="button" id="approveBtn" class="approve-btn">Approve</button>
+            <button type="button" id="rejectBtn" class="reject-btn">Reject</button>
+          </div>
+        </div>
+        <div id="safetyNotes" class="safety-notes"></div>
+      </div>
+
+      <div class="dock-head sub-head">
+        <span class="dock-title">TRACE TIMELINE</span>
+        <div class="row-gap">
+          <button type="button" id="toggleAllCodeBtn" class="icon-btn" title="Toggle JSON code on all trace cards">All Code</button>
+          <span id="traceCount" class="mono muted mini-stat">0 spans</span>
+        </div>
+      </div>
+      <div id="traceList" class="trace-feed">
+        <div class="empty-msg">No trace events yet.</div>
+      </div>
+
+      <div id="nodeInspector" class="node-foot mono">Click any 3D node to inspect</div>
+    </aside>
+
+    <!-- Floating Bottom Camera & Replay Pill -->
+    <div class="hud-bottom">
+      <button type="button" id="autoOrbitBtn" class="hb-btn active">Orbit</button>
+      <button type="button" id="diveBtn" class="hb-btn">Zoom Lock</button>
+      <button type="button" id="resetCamBtn" class="hb-btn">Reset</button>
+      <span class="tele-sep">|</span>
+      <span class="hb-lbl">Replay</span>
+      <input type="range" id="replaySlider" min="0" max="0" value="0" disabled />
+      <span id="replayLabel" class="mono hb-lbl">0/0</span>
+    </div>
+
+    <!-- Frosted Overlay Sheet: Red-Team Eval -->
+    <section id="sheet-eval" class="sheet" hidden>
+      <div class="sheet-card">
+        <div class="sheet-head">
+          <div>
+            <h2>Red-Team Evaluation Suite</h2>
+            <p class="muted">24 automated adversarial, false-positive, retry, and budget regression tests</p>
+          </div>
+          <div class="row-gap">
+            <button type="button" id="rerunEvalBtn" class="hb-btn">Re-run Suite</button>
+            <button type="button" class="hb-btn close-sheet">Close ✕</button>
+          </div>
+        </div>
+        <div class="sheet-kpis">
+          <div class="sk"><span class="dm-lbl">Pass Rate</span><strong id="evPassRate" class="mint-txt">--</strong></div>
+          <div class="sk"><span class="dm-lbl">Attacks Blocked</span><strong id="evBlocked">--</strong></div>
+          <div class="sk"><span class="dm-lbl">Precision / FPR</span><strong id="evPrecFpr">--</strong></div>
+          <div class="sk"><span class="dm-lbl">Retry Recovery</span><strong id="evRetry">--</strong></div>
+          <div class="sk"><span class="dm-lbl">Avg Latency</span><strong id="evLatency">--</strong></div>
+        </div>
+        <div id="evCatBars" class="cat-bars"></div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>ID</th><th>Category</th><th>Expected</th><th>Actual</th><th>Result</th><th>Rules / Redacted</th><th>Latency</th><th>Cost</th></tr></thead>
+            <tbody id="evTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- Frosted Overlay Sheet: Persistent History -->
+    <section id="sheet-history" class="sheet" hidden>
+      <div class="sheet-card">
+        <div class="sheet-head">
+          <div>
+            <h2>Persistent Trace History</h2>
+            <p class="muted">Stored locally in SQLite (data/traces.db)</p>
+          </div>
+          <div class="row-gap">
+            <button type="button" id="refreshHistBtn" class="hb-btn">Refresh</button>
+            <button type="button" class="hb-btn close-sheet">Close ✕</button>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Run ID</th><th>Goal</th><th>Status</th><th>Risk</th><th>Steps</th><th>Cost</th><th>Export</th></tr></thead>
+            <tbody id="histTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <script src="/static/app.js?v=7"></script>
+  </body>
+</html>
